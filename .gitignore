@@ -1,0 +1,27 @@
+# --- Project Specifics ---
+# Ignore the large datasets (important!)
+data/lol_dataset/
+data/sdsd_dataset/
+
+# Ignore model weights and checkpoints
+checkpoints/*.pth
+enhanced_result.png
+outputs/
+
+# Ignore TensorBoard logs
+logs/
+
+# --- Python & Environment ---
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.venv
+.ipynb_checkpoints/
+
+# --- OS Specifics ---
+.DS_Store
+Thumbs.db
+
+# --- VS Code ---
+.vscode/

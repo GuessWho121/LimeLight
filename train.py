@@ -8,15 +8,20 @@ from torch.amp import GradScaler, autocast
 from pytorch_msssim import ms_ssim
 import torch.nn.functional as F
 from torchvision import models
+import wandb
 
 from dataset import LOLDataset
 from model import ResUNet, Discriminator
 from loss import RGBHybridLoss
-from utils import LimeLightXAI, CriticXAI, log_cnn_results, log_gan_results
+from utils import LimeLightXAI, CriticXAI, log_cnn_results, log_gan_results, log_system_resources
 
 def main(args):
     os.makedirs("results", exist_ok=True)
     DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    
+    # Initialize Weights & Biases
+    wandb.init(project="Low-Light-Restoration", name=f"Stage_{args.stage}_Run")
+    wandb.config.update(vars(args))
     
     train_loader = DataLoader(LOLDataset(root_dir=args.train_dir), batch_size=args.batch_size, shuffle=True)
     val_loader = DataLoader(LOLDataset(root_dir=args.val_dir), batch_size=1, shuffle=False)
@@ -25,7 +30,7 @@ def main(args):
     if os.path.exists(args.weights): 
         state_dict = torch.load(args.weights)
         state_dict = {k.replace('module.', ''): v for k, v in state_dict.items()}
-        model.load_state_dict(state_dict)
+        model.load_state_dict(state_dict, strict=False)
         print("✅ CNN Weights Resumed.")
 
     if torch.cuda.device_count() > 1:
@@ -74,12 +79,15 @@ def main(args):
             avg_test_psnr = test_psnr_total / len(val_loader)
             avg_test_ssim = test_ssim_total / len(val_loader)
             
+            wandb.log({"Epoch": epoch + 1, "Test PSNR": avg_test_psnr, "Test SSIM": avg_test_ssim})
+            
             current_ep = epoch + 1
             if current_ep == 1 or current_ep % 5 == 0:
                 sample_low, sample_high = next(iter(val_loader))
                 log_cnn_results(xai_tool, sample_low.to(DEVICE), sample_high.to(DEVICE), current_ep, avg_test_psnr, avg_test_ssim, "Stage1-CNN")
                 
             print(f" Epoch {current_ep} Report | Test PSNR: {avg_test_psnr:.2f}dB | Best: {max(avg_test_psnr, best_psnr):.2f}dB")
+            log_system_resources()
 
             if avg_test_psnr > best_psnr:
                 best_psnr = avg_test_psnr
@@ -93,7 +101,6 @@ def main(args):
     elif args.stage == 2:
         netD = Discriminator().to(DEVICE)
         
-        # Calculate Baseline PSNR for Tracking
         model.eval()
         base_psnr_total = 0.0
         with torch.no_grad():
@@ -126,7 +133,6 @@ def main(args):
             for i, (low, high) in enumerate(train_loader):
                 low, high = low.to(DEVICE), high.to(DEVICE)
                 
-                # --- Train Discriminator ---
                 optimizerD.zero_grad()
                 fake = model(low).detach()
                 real_labels = torch.ones_like(netD(high)) * 0.9 
@@ -137,7 +143,6 @@ def main(args):
                 optimizerD.step()
                 epoch_d_loss += loss_D.item()
 
-                # --- Train Generator ---
                 optimizerG.zero_grad()
                 fake = model(low)
                 loss_pix = l1_crit(fake, high) + 0.05 * (1 - ms_ssim(fake, high, data_range=1.0))
@@ -169,6 +174,15 @@ def main(args):
             avg_test_ssim = test_ssim_total / len(val_loader)
             psnr_gain = avg_test_psnr - baseline_psnr
             
+            wandb.log({
+                "Epoch": epoch + 1, 
+                "Test PSNR": avg_test_psnr, 
+                "Test SSIM": avg_test_ssim,
+                "Gain": psnr_gain,
+                "Loss_G": avg_g_loss,
+                "Loss_D": avg_d_loss
+            })
+            
             current_ep = epoch + 1
             if current_ep == 1 or current_ep % 3 == 0:
                 sample_low, sample_high = next(iter(val_loader))
@@ -178,12 +192,15 @@ def main(args):
                 log_gan_results(critic_xai, sample_low, sample_high, sample_fake, current_ep, avg_test_psnr, avg_test_ssim)
             
             print(f" GAN Epoch {current_ep} Report | PSNR: {avg_test_psnr:.2f}dB | Gain: {psnr_gain:+.2f}dB | Loss_G: {avg_g_loss:.4f} | Loss_D: {avg_d_loss:.4f}")
+            log_system_resources()
 
             if avg_test_psnr > best_psnr:
                 best_psnr = avg_test_psnr
                 save_dict = model.module.state_dict() if isinstance(model, nn.DataParallel) else model.state_dict()
                 torch.save(save_dict, "best_gan_model.pth")
                 print(f" New GAN Best: {best_psnr:.2f}dB weights saved.")
+                
+    wandb.finish()
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()

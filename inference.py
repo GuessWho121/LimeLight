@@ -9,6 +9,7 @@ import numpy as np
 from tqdm import tqdm
 
 from model import ResUNet
+from utils import log_system_resources
 
 def load_trained_model(weights_path, device):
     model = ResUNet().to(device)
@@ -46,6 +47,7 @@ def enhance_video_fast(model, input_video_path, output_video_path, device, targe
 
     print(f"📼 Processing Video: {orig_width}x{orig_height} @ {fps}fps")
     print(f"⚡ Batch Size: {batch_size} frames | Precision: FP16 (Autocast)")
+    log_system_resources()
     
     fourcc = cv2.VideoWriter_fourcc(*'mp4v')
     out = cv2.VideoWriter(output_video_path, fourcc, fps, (new_width, new_height))
@@ -94,12 +96,13 @@ def enhance_video_fast(model, input_video_path, output_video_path, device, targe
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument('--input', type=str, required=True, help="Path to dark input video")
-    parser.add_argument('--output', type=str, default="enhanced_video.mp4")
+    parser.add_argument('--output', type=str, default="results/enhanced_video.mp4")
     parser.add_argument('--weights', type=str, default="best_gan_model.pth")
     parser.add_argument('--batch_size', type=int, default=16)
     parser.add_argument('--height', type=int, default=512)
     args = parser.parse_args()
 
+    os.makedirs("results", exist_ok=True)
     DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     
     try:

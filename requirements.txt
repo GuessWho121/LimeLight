@@ -1,0 +1,15 @@
+# Deep Learning
+torch>=2.0.0
+torchvision>=0.15.0
+pytorch-msssim
+
+# Data & Image Processing
+numpy
+pillow
+opencv-python
+
+# Visualization & Tracking
+matplotlib
+tqdm
+psutil
+wandb

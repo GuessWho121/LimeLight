@@ -3,6 +3,7 @@ import numpy as np
 import cv2
 import os
 import matplotlib.pyplot as plt
+import psutil
 
 class LimeLightXAI:
     def __init__(self, model, target_layers):
@@ -77,7 +78,7 @@ def log_cnn_results(xai_tool, low, high, epoch, psnr, ssim_val, stage_name="Stag
     
     os.makedirs("results", exist_ok=True)
     plt.savefig(os.path.join("results", f"{stage_name}_Epoch_{epoch}.png"), bbox_inches='tight')
-    plt.close() # Added to prevent memory leaks in scripts
+    plt.close()
 
 def log_gan_results(critic_xai, low, high, fake, epoch, psnr, ssim_val, stage_name="Stage2-GAN"):
     low_np = low.squeeze().cpu().permute(1, 2, 0).numpy()
@@ -101,3 +102,17 @@ def log_gan_results(critic_xai, low, high, fake, epoch, psnr, ssim_val, stage_na
     os.makedirs("results", exist_ok=True)
     plt.savefig(os.path.join("results", f"{stage_name}_Epoch_{epoch}.png"), bbox_inches='tight')
     plt.close()
+
+def log_system_resources():
+    ram = psutil.virtual_memory()
+    print("-" * 50)
+    print(f"🖥️  CPU RAM: {ram.percent}% Used ({ram.used / 1024**3:.2f} GB / {ram.total / 1024**3:.2f} GB)")
+    if torch.cuda.is_available():
+        for i in range(torch.cuda.device_count()):
+            name = torch.cuda.get_device_name(i)
+            allocated = torch.cuda.memory_allocated(i) / 1024**3
+            reserved = torch.cuda.memory_reserved(i) / 1024**3
+            print(f"🎮 GPU {i} ({name}):")
+            print(f"   ┣ VRAM Allocated: {allocated:.2f} GB")
+            print(f"   ┗ VRAM Reserved:  {reserved:.2f} GB")
+    print("-" * 50)
